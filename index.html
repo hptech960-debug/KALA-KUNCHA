@@ -1,0 +1,399 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect } from 'react';
+import { ActiveTab, Language, Lesson, Artist, UserProfile, ReferenceSketch } from './types';
+import { Navbar } from './components/Navbar';
+import { DockNavigationBar } from './components/DockNavigationBar';
+import { HeroSection } from './components/HeroSection';
+import { CategoriesView } from './components/CategoriesView';
+import { LearnArtView } from './components/LearnArtView';
+import { ArtistsView } from './components/ArtistsView';
+import { ColorStudioView } from './components/ColorStudioView';
+import { MandalaStudioView } from './components/MandalaStudioView';
+import { DrawingBoardView } from './components/DrawingBoardView';
+import { PuzzleGamesView } from './components/PuzzleGamesView';
+import { ProgressDashboardView } from './components/ProgressDashboardView';
+import { LessonDetailModal } from './components/LessonDetailModal';
+import { AuthModal } from './components/AuthModal';
+import { SearchModal } from './components/SearchModal';
+import { Footer } from './components/Footer';
+
+const STORAGE_KEY_USER = 'kala_kuncha_user_v1';
+const STORAGE_KEY_LANG = 'kala_kuncha_lang_v1';
+const STORAGE_KEY_THEME = 'kala_kuncha_theme_v1';
+
+export default function App() {
+  const [language, setLanguage] = useState<Language>(() => {
+    const saved = localStorage.getItem(STORAGE_KEY_LANG);
+    return (saved === 'en' || saved === 'kn') ? saved : 'kn';
+  });
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem(STORAGE_KEY_THEME);
+    return (saved === 'dark' || saved === 'light') ? saved : 'light';
+  });
+
+  const [currentTab, setCurrentTab] = useState<ActiveTab>('home');
+  const [user, setUser] = useState<UserProfile | null>(() => {
+    const saved = localStorage.getItem(STORAGE_KEY_USER);
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch {
+        return null;
+      }
+    }
+    // Default student user so learners can start immediately
+    return {
+      id: 'student-default',
+      name: 'ಶ್ರೇಯಸ್ ಕುಮಾರ್',
+      email: 'shreyas.ghs9@hadinbal.edu',
+      avatar: '🎒',
+      language: 'kn',
+      role: 'student',
+      schoolName: 'ಸರ್ಕಾರಿ ಪ್ರೌಢಶಾಲೆ ಹಡಿನಬಾಳ (GHS Hadinbal)',
+      studentClass: 'Class 9 (9ನೇ ತರಗತಿ)',
+      studentRollNo: 'GHS-HAD-09-14',
+      streakDays: 4,
+      xp: 220,
+      completedLessons: ['mem-1', 'des-1', 'free-1'],
+      completedActivities: ['act-1'],
+      savedDrawings: [],
+      gameScores: { 'color-quiz': 30, 'artist-quiz': 20 },
+      unlockedBadges: ['badge-beginner', 'badge-colour-master'],
+      lastActive: new Date().toISOString()
+    };
+  });
+
+  // Modals state
+  const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null);
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  // Drawing Canvas Prompts & Reference Sketches
+  const [canvasPrompt, setCanvasPrompt] = useState<string>('');
+  const [canvasOutlineSvg, setCanvasOutlineSvg] = useState<string | undefined>(undefined);
+  const [canvasSketchImage, setCanvasSketchImage] = useState<string | undefined>(undefined);
+
+  // Save language to storage
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY_LANG, language);
+  }, [language]);
+
+  // Sync theme to storage and document class
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY_THEME, theme);
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+      document.body.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      document.body.classList.remove('dark');
+    }
+  }, [theme]);
+
+  // Save user profile to storage
+  useEffect(() => {
+    if (user) {
+      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(STORAGE_KEY_USER);
+    }
+  }, [user]);
+
+  const handleToggleLanguage = () => {
+    setLanguage(prev => (prev === 'kn' ? 'en' : 'kn'));
+  };
+
+  const handleToggleTheme = () => {
+    setTheme(prev => (prev === 'light' ? 'dark' : 'light'));
+  };
+
+  const handleOpenCanvasWithPrompt = (prompt: string, outlineSvg?: string) => {
+    setCanvasPrompt(prompt);
+    setCanvasOutlineSvg(outlineSvg);
+    setCanvasSketchImage(undefined);
+    setCurrentTab('drawing-canvas');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleColorSketchOnCanvas = (sketch: ReferenceSketch) => {
+    setCanvasPrompt(sketch.title);
+    setCanvasSketchImage(sketch.imageUrl);
+    setCanvasOutlineSvg(undefined);
+    setCurrentTab('drawing-canvas');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleMarkLessonComplete = (lessonId: string) => {
+    if (!user) {
+      setIsAuthOpen(true);
+      return;
+    }
+
+    if (!user.completedLessons.includes(lessonId)) {
+      const newCompleted = [...user.completedLessons, lessonId];
+      const newXp = user.xp + 50;
+      const newBadges = [...user.unlockedBadges];
+      if (newCompleted.length >= 1 && !newBadges.includes('badge-beginner')) {
+        newBadges.push('badge-beginner');
+      }
+      if (newCompleted.length >= 4 && !newBadges.includes('badge-heritage-scholar')) {
+        newBadges.push('badge-heritage-scholar');
+      }
+
+      setUser({
+        ...user,
+        completedLessons: newCompleted,
+        xp: newXp,
+        unlockedBadges: newBadges
+      });
+    }
+  };
+
+  const handleSaveDrawing = (dataUrl: string, title: string) => {
+    if (!user) return;
+    const newDrawing = {
+      id: `draw-${Date.now()}`,
+      title,
+      dataUrl,
+      createdAt: new Date().toISOString()
+    };
+    setUser({
+      ...user,
+      xp: user.xp + 30,
+      savedDrawings: [newDrawing, ...user.savedDrawings]
+    });
+  };
+
+  const handleSaveMandala = (dataUrl: string) => {
+    if (!user) return;
+    const newDrawing = {
+      id: `mandala-${Date.now()}`,
+      title: language === 'kn' ? 'ಪವಿತ್ರ ಮಂಡಲ ಕಲಾಕೃತಿ' : 'Sacred Mandala Artwork',
+      dataUrl,
+      createdAt: new Date().toISOString()
+    };
+    const newBadges = [...user.unlockedBadges];
+    if (!newBadges.includes('badge-mandala-creator')) {
+      newBadges.push('badge-mandala-creator');
+    }
+    setUser({
+      ...user,
+      xp: user.xp + 40,
+      unlockedBadges: newBadges,
+      savedDrawings: [newDrawing, ...user.savedDrawings]
+    });
+  };
+
+  const handleAddGameScore = (gameId: string, addedScore: number) => {
+    if (!user) return;
+    const currentScore = user.gameScores[gameId] || 0;
+    setUser({
+      ...user,
+      xp: user.xp + addedScore,
+      gameScores: {
+        ...user.gameScores,
+        [gameId]: currentScore + addedScore
+      }
+    });
+  };
+
+  const handleSelectTab = (tab: ActiveTab) => {
+    setCurrentTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const getTabMeshClass = (tab: ActiveTab) => {
+    switch (tab) {
+      case 'home':
+        return 'art-mesh-home';
+      case 'learn':
+        return 'art-mesh-learn';
+      case 'categories':
+        return 'art-mesh-categories';
+      case 'artists':
+        return 'art-mesh-artists';
+      case 'color-studio':
+        return 'art-mesh-color';
+      case 'mandala-studio':
+        return 'art-mesh-mandala text-slate-100';
+      case 'drawing-canvas':
+        return 'art-mesh-canvas';
+      case 'puzzles':
+        return 'art-mesh-puzzles';
+      case 'progress':
+        return 'art-mesh-progress';
+      default:
+        return 'art-mesh-home';
+    }
+  };
+
+  return (
+    <div className={`min-h-screen ${getTabMeshClass(currentTab)} text-[#2D241E] dark:text-[#F3ECE1] flex flex-col font-sans selection:bg-[#B85B35]/20 selection:text-[#B85B35] transition-colors duration-500`}>
+      
+      {/* Global Top Navbar with Search, Language, Theme Toggle, Points Option & Profile */}
+      <Navbar
+        currentTab={currentTab}
+        onSelectTab={handleSelectTab}
+        language={language}
+        onToggleLanguage={handleToggleLanguage}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        user={user}
+        onOpenAuth={() => setIsAuthOpen(true)}
+        onLogout={() => setUser(null)}
+        onOpenSearch={() => setIsSearchOpen(true)}
+      />
+
+      {/* Aesthetic Dock Rectangle Box (Only shown at top on other modules for seamless navigation) */}
+      {currentTab !== 'home' && (
+        <DockNavigationBar
+          currentTab={currentTab}
+          onSelectTab={handleSelectTab}
+          language={language}
+          theme={theme}
+        />
+      )}
+
+      {/* Main View Router */}
+      <main className="flex-1">
+        {currentTab === 'home' && (
+          <div className="space-y-12">
+            <HeroSection
+              language={language}
+              onSelectTab={handleSelectTab}
+              currentTab={currentTab}
+              theme={theme}
+            />
+            
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+              <div className="border-t border-[#E8DCCB] pt-8">
+                <CategoriesView
+                  language={language}
+                  onSelectLesson={(lesson) => setSelectedLesson(lesson)}
+                  completedLessonIds={user?.completedLessons || []}
+                  onSelectTab={handleSelectTab}
+                  onColorSketchOnCanvas={handleColorSketchOnCanvas}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {currentTab === 'learn' && (
+          <LearnArtView
+            language={language}
+            onSelectLesson={(lesson) => setSelectedLesson(lesson)}
+            completedLessonIds={user?.completedLessons || []}
+            onSelectTab={handleSelectTab}
+          />
+        )}
+
+        {currentTab === 'categories' && (
+          <CategoriesView
+            language={language}
+            onSelectLesson={(lesson) => setSelectedLesson(lesson)}
+            completedLessonIds={user?.completedLessons || []}
+            onSelectTab={handleSelectTab}
+            onColorSketchOnCanvas={handleColorSketchOnCanvas}
+          />
+        )}
+
+        {currentTab === 'artists' && (
+          <ArtistsView
+            language={language}
+            onSelectTab={handleSelectTab}
+            onOpenCanvasWithPrompt={handleOpenCanvasWithPrompt}
+          />
+        )}
+
+        {currentTab === 'color-studio' && (
+          <ColorStudioView 
+            language={language} 
+            onSelectTab={handleSelectTab}
+          />
+        )}
+
+        {currentTab === 'mandala-studio' && (
+          <MandalaStudioView
+            language={language}
+            onSaveMandala={handleSaveMandala}
+            onSelectTab={handleSelectTab}
+          />
+        )}
+
+        {currentTab === 'drawing-canvas' && (
+          <DrawingBoardView
+            language={language}
+            initialPrompt={canvasPrompt}
+            initialOutlineSvg={canvasOutlineSvg}
+            initialSketchImage={canvasSketchImage}
+            onSaveDrawing={handleSaveDrawing}
+            onSelectTab={handleSelectTab}
+          />
+        )}
+
+        {currentTab === 'puzzles' && (
+          <PuzzleGamesView
+            language={language}
+            onAddScore={handleAddGameScore}
+            onSelectTab={handleSelectTab}
+          />
+        )}
+
+        {currentTab === 'progress' && (
+          <ProgressDashboardView
+            user={user}
+            language={language}
+            onSelectTab={handleSelectTab}
+            onOpenAuth={() => setIsAuthOpen(true)}
+          />
+        )}
+      </main>
+
+      {/* Global Footer */}
+      <Footer
+        language={language}
+        onSelectTab={handleSelectTab}
+        onToggleLanguage={handleToggleLanguage}
+      />
+
+      {/* Lesson Detail Modal */}
+      <LessonDetailModal
+        lesson={selectedLesson}
+        isOpen={Boolean(selectedLesson)}
+        onClose={() => setSelectedLesson(null)}
+        language={language}
+        onOpenCanvasWithPrompt={handleOpenCanvasWithPrompt}
+        isCompleted={Boolean(selectedLesson && user?.completedLessons.includes(selectedLesson.id))}
+        onMarkComplete={handleMarkLessonComplete}
+      />
+
+      {/* Auth Modal */}
+      <AuthModal
+        isOpen={isAuthOpen}
+        onClose={() => setIsAuthOpen(false)}
+        onSuccess={(newUser) => setUser(newUser)}
+        language={language}
+        onToggleLanguage={handleToggleLanguage}
+      />
+
+      {/* Global Search Modal */}
+      <SearchModal
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        language={language}
+        onSelectLesson={(lesson) => setSelectedLesson(lesson)}
+        onSelectArtist={(artist) => {
+          handleSelectTab('artists');
+        }}
+        onSelectTab={handleSelectTab}
+      />
+
+    </div>
+  );
+}
